@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مریشکی فرێش | ژمێریاری و بارکۆد</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700;800&family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Vazirmatn', 'Noto Sans Arabic', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Vazirmatn', 'Noto Sans Arabic', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-box, #receipt-box * { visibility: visible; }
+      #receipt-box {
+        position: fixed;
+        inset: 0;
+        background: #fff;
+        padding: 16px;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-4 left-4 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg text-white bg-emerald-700"></div>
+
+  <!-- LOGIN / QUICK START -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-sm space-y-5">
+      <div class="text-center space-y-1">
+        <h1 class="text-xl font-extrabold text-slate-900">مریشکی فرێش</h1>
+        <p class="text-xs text-slate-500">سیستەمی سادەی فرۆشتن، کۆگا و بارکۆد</p>
+      </div>
+
+      <button type="button" onclick="quickStart()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
+        چوونەژوورەوەی خێرا
+      </button>
+
+      <form onsubmit="loginWithEmail(event)" class="space-y-3 pt-2 border-t border-slate-100">
+        <input id="login-email" type="email" required placeholder="ئیمەیڵ" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-emerald-600" />
+        <input id="login-pass" type="password" required placeholder="وشەی نهێنی" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-emerald-600" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition">
+          چوونەژوورەوە / دروستکردنی هەژمار
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-view" class="hidden max-w-5xl mx-auto p-4 space-y-5">
+    <!-- Header -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 id="shop-title" class="font-extrabold text-base text-slate-900">مریشکی فرێش</h2>
+        <p id="user-label" class="text-xs text-slate-500"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="exportJson()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">باکتەپ</button>
+        <label class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+          هێنانەوە
+          <input type="file" accept=".json" onchange="importJson(event)" class="hidden" />
+        </label>
+        <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700">دەرچوون</button>
+      </div>
+    </div>
+
+    <!-- Simple Summary -->
+    <div class="grid grid-cols-3 gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5">
+        <p class="text-xs text-slate-500">فرۆشتنی ئەمڕۆ</p>
+        <p id="sum-sales" class="text-lg font-extrabold text-emerald-700 mt-1">0 د.ع</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5">
+        <p class="text-xs text-slate-500">قەرز</p>
+        <p id="sum-debt" class="text-lg font-extrabold text-amber-700 mt-1">0 د.ع</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5">
+        <p class="text-xs text-slate-500">کۆگا</p>
+        <p id="sum-stock" class="text-lg font-extrabold text-slate-900 mt-1">0 کیلۆ</p>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-2">
+      <button type="button" id="tab-btn-pos" onclick="setTab('pos')" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white">فرۆشتن و بارکۆد</button>
+      <button type="button" id="tab-btn-stock" onclick="setTab('stock')" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700">کۆگا و نرخ بە بارکۆد</button>
+      <button type="button" id="tab-btn-debts" onclick="setTab('debts')" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700">قەرز و خەرجی</button>
+    </div>
+
+    <!-- TAB 1: POS + BARCODE -->
+    <div id="tab-pos" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="md:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            id="pos-barcode-input"
+            type="text"
+            placeholder="بارکۆد سکان بکە یان بنووسە و Enter لێ بدە..."
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); scanBarcodeToCart(); }"
+            class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-emerald-600"
+          />
+          <button type="button" onclick="scanBarcodeToCart()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+            زیادکردن بە بارکۆد
+          </button>
+        </div>
+
+        <div id="pos-items-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-sm text-slate-900">پسوولە</h3>
+
+        <select id="pos-customer" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none"></select>
+        <select id="pos-pay-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none">
+          <option value="نەقد">نەقد</option>
+          <option value="قەرز">قەرز</option>
+        </select>
+
+        <div id="cart-list" class="space-y-2 max-h-56 overflow-y-auto border-y border-slate-100 py-2.5 text-xs"></div>
+
+        <div class="flex justify-between font-extrabold text-sm pt-1">
+          <span>کۆی گشتی:</span>
+          <span id="cart-total" class="text-emerald-700">0 د.ع</span>
+        </div>
+
+        <button type="button" onclick="completeSale()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+          تۆمارکردن و پسوولە
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 2: INVENTORY + BARCODE PRICING -->
+    <div id="tab-stock" class="hidden bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+      <h3 class="font-bold text-sm text-slate-900">دانانی بەرهەم و نرخ بە بارکۆد</h3>
+
+      <form onsubmit="saveProductByBarcode(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+        <input id="stk-barcode" type="text" required placeholder="کۆدی بارکۆد (نموونە: 1001)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-600" />
+        <input id="stk-name" type="text" required placeholder="ناوی بەرهەم" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-600" />
+        <input id="stk-qty" type="number" step="0.1" required placeholder="بڕ (کیلۆ)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-600" />
+        <input id="stk-price" type="number" step="50" required placeholder="نرخی ١ کیلۆ (د.ع)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-600" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+          پاشەکەوتکردن
+        </button>
+      </form>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-xs">
+          <thead class="text-slate-500 border-b border-slate-200">
+            <tr>
+              <th class="py-2 px-2">بارکۆد</th>
+              <th class="py-2 px-2">بەرهەم</th>
+              <th class="py-2 px-2">کۆگا</th>
+              <th class="py-2 px-2">نرخ</th>
+              <th class="py-2 px-2">کردار</th>
+            </tr>
+          </thead>
+          <tbody id="stock-table-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: DEBTS & EXPENSES -->
+    <div id="tab-debts" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-sm text-slate-900">کڕیار و قەرز</h3>
+        <form onsubmit="addCustomer(event)" class="flex gap-2">
+          <input id="cust-name" type="text" required placeholder="ناوی کڕیار" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">زیادکردن</button>
+        </form>
+        <div id="customers-list" class="divide-y divide-slate-100 text-xs"></div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-sm text-slate-900">خەرجی</h3>
+        <form onsubmit="addExpense(event)" class="flex gap-2">
+          <input id="exp-title" type="text" required placeholder="بابەت" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none" />
+          <input id="exp-amount" type="number" step="250" required placeholder="بڕ (د.ع)" class="w-28 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">تۆمار</button>
+        </form>
+        <div id="expenses-list" class="divide-y divide-slate-100 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECEIPT MODAL -->
+  <div id="receipt-modal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 space-y-3 text-xs">
+      <div id="receipt-box" class="space-y-2">
+        <div class="text-center border-b border-dashed border-slate-300 pb-2">
+          <p class="font-extrabold text-sm">مریشکی فرێش</p>
+          <p id="rec-info" class="text-slate-500 text-[11px]"></p>
+        </div>
+        <div id="rec-lines" class="space-y-1 border-b border-dashed border-slate-300 pb-2"></div>
+        <div class="flex justify-between font-extrabold text-sm">
+          <span>کۆی گشتی:</span>
+          <span id="rec-total"></span>
+        </div>
+      </div>
+      <div class="flex gap-2 no-print">
+        <button type="button" onclick="window.print()" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold">چاپکردن</button>
+        <button type="button" onclick="document.getElementById('receipt-modal').classList.add('hidden')" class="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold">داخستن</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'freshkhana_simple_v1';
+    let cart = [];
+
+    const initialData = {
+      user: null,
+      accounts: [],
+      products: [
+        { id: '1', barcode: '1001', name: 'مریشکی فرێش', qty: 40, price: 3250 },
+        { id: '2', barcode: '1002', name: 'سنگی مریشک', qty: 20, price: 6500 },
+        { id: '3', barcode: '1003', name: 'ران و باڵ', qty: 15, price: 4500 }
+      ],
+      customers: [{ id: 'c1', name: 'کڕیاری گشتی', debt: 0 }],
+      sales: [],
+      expenses: []
+    };
+
+    let db = loadDb();
+
+    function loadDb() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return structuredClone(initialData);
+        return { ...structuredClone(initialData), ...JSON.parse(raw) };
+      } catch {
+        return structuredClone(initialData);
+      }
+    }
+
+    function saveDb() {
+      localStorage.setItem(KEY, JSON.stringify(db));
+    }
+
+    function notify(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2500);
+    }
+
+    function fmt(n) {
+      return Number(n || 0).toLocaleString('en-US') + ' د.ع';
+    }
+
+    function quickStart() {
+      db.user = 'بەکارهێنەری خێرا';
+      saveDb();
+      showApp();
+    }
+
+    function loginWithEmail(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const pass = document.getElementById('login-pass').value;
+      const found = db.accounts.find(a => a.email === email);
+      if (found) {
+        if (found.pass !== pass) {
+          notify('وشەی نهێنی هەڵەیە');
+          return;
+        }
+      } else {
+        db.accounts.push({ email, pass });
+      }
+      db.user = email;
+      saveDb();
+      showApp();
+    }
+
+    function logout() {
+      db.user = null;
+      saveDb();
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('login-view').classList.remove('hidden');
+    }
+
+    function showApp() {
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('app-view').classList.remove('hidden');
+      document.getElementById('user-label').textContent = db.user || '';
+      render();
+    }
+
+    function setTab(tab) {
+      ['pos', 'stock', 'debts'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.className = t === tab
+          ? 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white'
+          : 'px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700';
+      });
+    }
+
+    function saveProductByBarcode(e) {
+      e.preventDefault();
+      const barcode = document.getElementById('stk-barcode').value.trim();
+      const name = document.getElementById('stk-name').value.trim();
+      const qty = parseFloat(document.getElementById('stk-qty').value);
+      const price = parseFloat(document.getElementById('stk-price').value);
+      if (!barcode || !name || isNaN(qty) || isNaN(price)) return;
+
+      const existing = db.products.find(p => p.barcode === barcode);
+      if (existing) {
+        existing.name = name;
+        existing.qty = qty;
+        existing.price = price;
+        notify('بارکۆد و نرخ نوێ کرانەوە');
+      } else {
+        db.products.push({ id: String(Date.now()), barcode, name, qty, price });
+        notify('بەرهەم و بارکۆد زیاد کران');
+      }
+      e.target.reset();
+      saveDb();
+      render();
+    }
+
+    function fillBarcodeForEdit(barcode) {
+      const p = db.products.find(x => x.barcode === barcode);
+      if (!p) return;
+      setTab('stock');
+      document.getElementById('stk-barcode').value = p.barcode;
+      document.getElementById('stk-name').value = p.name;
+      document.getElementById('stk-qty').value = p.qty;
+      document.getElementById('stk-price').value = p.price;
+    }
+
+    function deleteProduct(id) {
+      db.products = db.products.filter(p => p.id !== id);
+      saveDb();
+      render();
+    }
+
+    function scanBarcodeToCart() {
+      const input = document.getElementById('pos-barcode-input');
+      const code = input.value.trim();
+      if (!code) return;
+
+      const prod = db.products.find(p => p.barcode === code);
+      if (!prod) {
+        notify('ئەم بارکۆدە لە کۆگا تۆمار نەکراوە');
+        return;
+      }
+      addProductToCart(prod.id);
+      input.value = '';
+      input.focus();
+    }
+
+    function addProductToCart(prodId) {
+      const prod = db.products.find(p => p.id === prodId);
+      if (!prod) return;
+      const item = cart.find(c => c.id === prod.id);
+      if (item) {
+        item.qty = Number((item.qty + 1).toFixed(2));
+      } else {
+        cart.push({ id: prod.id, barcode: prod.barcode, name: prod.name, price: prod.price, qty: 1 });
+      }
+      renderCart();
+    }
+
+    function updateQty(id, delta) {
+      const item = cart.find(c => c.id === id);
+      if (!item) return;
+      item.qty = Number((item.qty + delta).toFixed(2));
+      if (item.qty <= 0) cart = cart.filter(c => c.id !== id);
+      renderCart();
+    }
+
+    function renderCart() {
+      const list = document.getElementById('cart-list');
+      if (!cart.length) {
+        list.innerHTML = '<p class="text-slate-400 text-center py-4">پسوولە بەتاڵە</p>';
+        document.getElementById('cart-total').textContent = fmt(0);
+        return;
+      }
+      let total = 0;
+      list.innerHTML = cart.map(c => {
+        const line = c.qty * c.price;
+        total += line;
+        return `
+          <div class="flex items-center justify-between bg-slate-50 rounded-xl px-2.5 py-2">
+            <div>
+              <p class="font-bold text-slate-900">${c.name}</p>
+              <p class="text-[11px] text-slate-500">${c.qty} × ${fmt(c.price)} = ${fmt(line)}</p>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="updateQty('${c.id}', -0.5)" class="w-6 h-6 rounded bg-slate-200 font-bold">-</button>
+              <span class="px-1 font-bold">${c.qty}</span>
+              <button type="button" onclick="updateQty('${c.id}', 0.5)" class="w-6 h-6 rounded bg-slate-200 font-bold">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('cart-total').textContent = fmt(total);
+    }
+
+    function completeSale() {
+      if (!cart.length) {
+        notify('سەرەتا بەرهەم زیاد بکە');
+        return;
+      }
+      const custId = document.getElementById('pos-customer').value;
+      const payType = document.getElementById('pos-pay-type').value;
+      const cust = db.customers.find(c => c.id === custId) || db.customers[0];
+      const total = cart.reduce((s, i) => s + i.qty * i.price, 0);
+
+      cart.forEach(i => {
+        const p = db.products.find(x => x.id === i.id);
+        if (p) p.qty = Math.max(0, Number((p.qty - i.qty).toFixed(2)));
+      });
+
+      if (payType === 'قەرز' && cust) {
+        cust.debt = (cust.debt || 0) + total;
+      }
+
+      const sale = {
+        id: String(Date.now()),
+        date: new Date().toISOString(),
+        customer: cust ? cust.name : 'کڕیاری گشتی',
+        payType,
+        items: structuredClone(cart),
+        total
+      };
+      db.sales.push(sale);
+      cart = [];
+      saveDb();
+      render();
+      openReceipt(sale);
+    }
+
+    function openReceipt(sale) {
+      document.getElementById('rec-info').textContent = `${sale.customer} | ${sale.payType} | ${new Date(sale.date).toLocaleString('ku-IQ')}`;
+      document.getElementById('rec-lines').innerHTML = sale.items.map(i =>
+        `<div class="flex justify-between"><span>${i.name} (${i.qty})</span><span>${fmt(i.qty * i.price)}</span></div>`
+      ).join('');
+      document.getElementById('rec-total').textContent = fmt(sale.total);
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+
+    function addCustomer(e) {
+      e.preventDefault();
+      const name = document.getElementById('cust-name').value.trim();
+      if (!name) return;
+      db.customers.push({ id: 'c_' + Date.now(), name, debt: 0 });
+      e.target.reset();
+      saveDb();
+      render();
+    }
+
+    function clearDebt(id) {
+      const c = db.customers.find(x => x.id === id);
+      if (!c) return;
+      c.debt = 0;
+      saveDb();
+      render();
+    }
+
+    function addExpense(e) {
+      e.preventDefault();
+      const title = document.getElementById('exp-title').value.trim();
+      const amount = parseFloat(document.getElementById('exp-amount').value);
+      if (!title || isNaN(amount)) return;
+      db.expenses.push({ id: 'e_' + Date.now(), title, amount, date: new Date().toISOString() });
+      e.target.reset();
+      saveDb();
+      render();
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `freshkhana_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJson(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          db = { ...structuredClone(initialData), ...JSON.parse(r.result) };
+          saveDb();
+          render();
+          notify('باکتەپ هێنرایەوە');
+        } catch {
+          notify('فایلەکە دروست نییە');
+        }
+      };
+      r.readAsText(file);
+      e.target.value = '';
+    }
+
+    function render() {
+      const today = new Date().toISOString().slice(0, 10);
+      const todaySales = db.sales.filter(s => s.date.slice(0, 10) === today).reduce((a, b) => a + b.total, 0);
+      const totalDebt = db.customers.reduce((a, b) => a + (b.debt || 0), 0);
+      const totalStock = db.products.reduce((a, b) => a + (b.qty || 0), 0);
+
+      document.getElementById('sum-sales').textContent = fmt(todaySales);
+      document.getElementById('sum-debt').textContent = fmt(totalDebt);
+      document.getElementById('sum-stock').textContent = `${totalStock.toFixed(1)} کیلۆ`;
+
+      document.getElementById('pos-items-grid').innerHTML = db.products.map(p => `
+        <button type="button" onclick="addProductToCart('${p.id}')" class="text-right p-3 rounded-xl border border-slate-200 hover:border-emerald-500 transition flex items-center justify-between">
+          <div>
+            <p class="font-bold text-xs text-slate-900">${p.name}</p>
+            <p class="text-[11px] text-slate-500">بارکۆد: ${p.barcode} | کۆگا: ${Number(p.qty).toFixed(1)} کیلۆ</p>
+          </div>
+          <span class="font-extrabold text-xs text-emerald-700">${fmt(p.price)}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('pos-customer').innerHTML = db.customers.map(c =>
+        `<option value="${c.id}">${c.name}${c.debt > 0 ? ` (${fmt(c.debt)})` : ''}</option>`
+      ).join('');
+
+      document.getElementById('stock-table-body').innerHTML = db.products.map(p => `
+        <tr>
+          <td class="py-2 px-2 font-mono">${p.barcode}</td>
+          <td class="py-2 px-2 font-bold">${p.name}</td>
+          <td class="py-2 px-2">${Number(p.qty).toFixed(1)} کیلۆ</td>
+          <td class="py-2 px-2 text-emerald-700 font-bold">${fmt(p.price)}</td>
+          <td class="py-2 px-2 flex gap-2">
+            <button type="button" onclick="fillBarcodeForEdit('${p.barcode}')" class="text-sky-700 hover:underline">دەستکاری</button>
+            <button type="button" onclick="deleteProduct('${p.id}')" class="text-rose-700 hover:underline">سڕینەوە</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('customers-list').innerHTML = db.customers.map(c => `
+        <div class="py-2 flex items-center justify-between">
+          <span>${c.name} (${fmt(c.debt)})</span>
+          ${c.debt > 0 ? `<button type="button" onclick="clearDebt('${c.id}')" class="text-emerald-700 font-bold">وەرگرتنەوە</button>` : ''}
+        </div>
+      `).join('');
+
+      document.getElementById('expenses-list').innerHTML = db.expenses.slice().reverse().map(e => `
+        <div class="py-2 flex items-center justify-between">
+          <span>${e.title}</span>
+          <span class="font-bold text-rose-700">${fmt(e.amount)}</span>
+        </div>
+      `).join('') || '<p class="text-slate-400 py-2">هیچ خەرجییەک نییە</p>';
+
+      renderCart();
+    }
+
+    if (db.user) {
+      showApp();
+    }
+  </script>
+</body>
+</html>
